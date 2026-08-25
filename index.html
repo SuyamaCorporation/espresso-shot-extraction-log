@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>☕ エスプレッソ 抽出ログ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: 'Segoe UI', sans-serif; }
+  .gauge-bar { transition: width 0.6s cubic-bezier(.4,0,.2,1); }
+  canvas { display: block; }
+  .star { cursor: pointer; transition: color 0.15s; }
+</style>
+</head>
+<body class="bg-stone-950 text-stone-100 min-h-screen">
+
+<div class="max-w-5xl mx-auto px-4 py-8">
+  <div class="text-center mb-8">
+    <h1 class="text-3xl font-bold text-amber-400 mb-1">☕ エスプレッソ 抽出ログ</h1>
+    <p class="text-stone-400 text-sm">バリスタのためのショット記録・分析ツール</p>
+  </div>
+
+  <!-- Tabs -->
+  <div class="flex gap-2 mb-6">
+    <button id="tab-log" onclick="switchTab('log')" class="px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold text-sm">記録する</button>
+    <button id="tab-history" onclick="switchTab('history')" class="px-4 py-2 rounded-lg bg-stone-800 text-stone-300 font-semibold text-sm hover:bg-stone-700 transition">履歴</button>
+    <button id="tab-chart" onclick="switchTab('chart')" class="px-4 py-2 rounded-lg bg-stone-800 text-stone-300 font-semibold text-sm hover:bg-stone-700 transition">チャート</button>
+  </div>
+
+  <!-- Log Form -->
+  <div id="pane-log">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-stone-900 rounded-2xl p-6 border border-stone-800">
+        <h2 class="text-amber-300 font-semibold mb-4">📝 抽出パラメータ</h2>
+
+        <div class="mb-3">
+          <label class="block text-sm text-stone-400 mb-1" for="beanName">豆/レシピ名</label>
+          <input id="beanName" type="text" placeholder="例: エチオピア イルガチェフェ G1" class="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-500">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mb-3">
+          <div>
+            <label class="block text-sm text-stone-400 mb-1" for="dose">投入量 (g)</label>
+            <input id="dose" type="number" step="0.1" value="18" min="5" max="30" class="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-500" oninput="updateRatio()">
+          </div>
+          <div>
+            <label class="block text-sm text-stone-400 mb-1" for="yield_">抽出量 (g)</label>
+            <input id="yield_" type="number" step="0.1" value="36" min="5" max="100" class="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-500" oninput="updateRatio()">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mb-3">
+          <div>
+            <label class="block text-sm text-stone-400 mb-1" for="extractTime">抽出時間 (秒)</label>
+            <input id="extractTime" type="number" value="28" min="5" max="90" class="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-500">
+          </div>
+          <div>
+            <label class="block text-sm text-stone-400 mb-1" for="temp">温度 (°C)</label>
+            <input id="temp" type="number" step="0.1" value="93" min="80" max="100" class="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-500">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mb-3">
+          <div>
+            <label class="block text-sm text-stone-400 mb-1" for="pressure">圧力 (bar, 任意)</label>
+            <input id="pressure" type="number" step="0.5" placeholder="9" min="0" max="15" class="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-500">
+          </div>
+          <div>
+            <label class="block text-sm text-stone-400 mb-1" for="grindSize">グラインドサイズ (1=細 10=粗)</label>
+            <input id="grindSize" type="range" min="1" max="10" value="5" class="w-full mt-3" oninput="document.getElementById('grindVal').textContent=this.value">
+            <span class="text-amber-400 font-bold text-center block" id="grindVal">5</span>
+          </div>
+        </div>
+
+        <!-- Rating -->
+        <div class="mb-3">
+          <label class="block text-sm text-stone-400 mb-1">評価</label>
+          <div class="flex gap-1" id="starRating">
+            <span class="star text-2xl text-stone-600" data-val="1" onclick="setRating(1)">★</span>
+            <span class="star text-2xl text-stone-600" data-val="2" onclick="setRating(2)">★</span>
+            <span class="star text-2xl text-stone-600" data-val="3" onclick="setRating(3)">★</span>
+            <span class="star text-2xl text-stone-600" data-val="4" onclick="setRating(4)">★</span>
+            <span class="star text-2xl text-stone-600" data-val="5" onclick="setRating(5)">★</span>
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <label class="block text-sm text-stone-400 mb-1" for="notes">テイスティングノート</label>
+          <textarea id="notes" rows="2" placeholder="例: フルーティ、チョコレートのフィニッシュ" class="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-amber-500 resize-none"></textarea>
+        </div>
+
+        <button onclick="saveShot()" class="w-full bg-amber-600 hover:bg-amber-500 rounded-lg py-2 font-semibold transition">💾 ショットを記録</button>
+      </div>
+
+      <!-- Live Preview -->
+      <div class="space-y-4">
+        <div class="bg-stone-900 rounded-2xl p-6 border border-stone-800">
+          <h2 class="text-amber-300 font-semibold mb-3">📊 抽出比率リアルタイム</h2>
+          <div class="text-center mb-4">
+            <div class="text-4xl font-bold text-amber-400" id="liveRatio">1:2.0</div>
+            <div class="text-stone-500 text-sm" id="ratioDesc">理想的な抽出</div>
+          </div>
+          <!-- Gauge -->
+          <div class="mb-2">
+            <div class="flex text-xs text-stone-500 justify-between mb-1">
+              <span>過少抽出</span><span>理想</span><span>過多抽出</span>
+            </div>
+            <div class="relative w-full bg-stone-800 h-4 rounded-full overflow-hidden">
+              <div class="absolute inset-0 flex">
+                <div class="bg-blue-900 h-full" style="width:33%"></div>
+                <div class="bg-green-700 h-full" style="width:34%"></div>
+                <div class="bg-red-900 h-full" style="width:33%"></div>
+              </div>
+              <div id="ratioIndicator" class="absolute top-0 w-3 h-4 bg-white rounded-full shadow-lg transition-all duration-500" style="left:50%;transform:translateX(-50%)"></div>
+            </div>
+            <div class="flex text-xs text-stone-600 justify-between mt-1">
+              <span>1:1.5未満</span><span>1:1.5〜1:2.5</span><span>1:2.5超</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-stone-900 rounded-2xl p-6 border border-stone-800">
+          <h2 class="text-amber-300 font-semibold mb-3">🏆 ベストショット</h2>
+          <div id="bestShot" class="text-stone-400 text-sm text-center py-2">記録なし</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div id="pane-history" class="hidden">
+    <div class="bg-stone-900 rounded-2xl p-6 border border-stone-800">
+      <div class="flex justify-between items-center mb-4">
+        <h2 class="text-amber-300 font-semibold">📋 抽出履歴</h2>
+        <select id="sortSelect" onchange="renderHistory()" class="bg-stone-800 border border-stone-700 rounded px-2 py-1 text-sm text-white">
+          <option value="date">日付順</option>
+          <option value="rating">評価順</option>
+          <option value="ratio">比率順</option>
+        </select>
+      </div>
+      <div id="historyList" class="space-y-2 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div id="pane-chart" class="hidden">
+    <div class="bg-stone-900 rounded-2xl p-6 border border-stone-800">
+      <h2 class="text-amber-300 font-semibold mb-4">📈 抽出時間チャート</h2>
+      <canvas id="chartCanvas" height="200"></canvas>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentRating = 3;
+
+function setRating(val) {
+  currentRating = val;
+  document.querySelectorAll('#starRating .star').forEach((s, i) => {
+    s.style.color = i < val ? '#f59e0b' : '#44403c';
+  });
+}
+setRating(3);
+
+function updateRatio() {
+  const dose = parseFloat(document.getElementById('dose').value) || 1;
+  const yld = parseFloat(document.getElementById('yield_').value) || 0;
+  const ratio = yld / dose;
+  document.getElementById('liveRatio').textContent = '1:' + ratio.toFixed(1);
+
+  let desc, pct;
+  if (ratio < 1.5) { desc = '⚠️ 過少抽出 (Under)'; pct = (ratio / 1.5) * 33; }
+  else if (ratio <= 2.5) { desc = '✅ 理想的な抽出 (Ideal)'; pct = 33 + ((ratio - 1.5) / 1.0) * 34; }
+  else { desc = '⚠️ 過多抽出 (Over)'; pct = 67 + Math.min(((ratio - 2.5) / 1.0) * 33, 33); }
+
+  document.getElementById('ratioDesc').textContent = desc;
+  document.getElementById('ratioIndicator').style.left = Math.min(Math.max(pct, 2), 98) + '%';
+}
+updateRatio();
+
+function saveShot() {
+  const shot = {
+    id: Date.now(),
+    beanName: document.getElementById('beanName').value.trim() || '名称なし',
+    dose: parseFloat(document.getElementById('dose').value),
+    yield: parseFloat(document.getElementById('yield_').value),
+    time: parseInt(document.getElementById('extractTime').value),
+    temp: parseFloat(document.getElementById('temp').value),
+    pressure: document.getElementById('pressure').value || null,
+    grind: parseInt(document.getElementById('grindSize').value),
+    rating: currentRating,
+    notes: document.getElementById('notes').value.trim(),
+    date: new Date().toLocaleDateString('ja-JP'),
+    ts: Date.now()
+  };
+  shot.ratio = (shot.yield / shot.dose).toFixed(2);
+  const shots = JSON.parse(localStorage.getItem('espressoLog') || '[]');
+  shots.unshift(shot);
+  localStorage.setItem('espressoLog', JSON.stringify(shots));
+  renderBestShot();
+  alert('ショットを記録しました！');
+}
+
+function renderBestShot() {
+  const shots = JSON.parse(localStorage.getItem('espressoLog') || '[]');
+  const el = document.getElementById('bestShot');
+  if (!shots.length) { el.innerHTML = '<span class="text-stone-500">記録なし</span>'; return; }
+  const best = shots.reduce((a, b) => a.rating > b.rating ? a : b);
+  el.innerHTML = `<div class="text-left">
+    <div class="font-semibold text-white">${escapeHtml(best.beanName)}</div>
+    <div class="text-amber-400">${'★'.repeat(best.rating)}${'☆'.repeat(5-best.rating)}</div>
+    <div class="text-stone-400">投入 ${best.dose}g → 抽出 ${best.yield}g (1:${best.ratio}) | ${best.time}秒 | ${best.date}</div>
+    ${best.notes ? `<div class="text-stone-500 italic mt-1">${escapeHtml(best.notes)}</div>` : ''}
+  </div>`;
+}
+
+function renderHistory() {
+  const shots = JSON.parse(localStorage.getItem('espressoLog') || '[]');
+  const sort = document.getElementById('sortSelect').value;
+  const sorted = [...shots].sort((a, b) => {
+    if (sort === 'rating') return b.rating - a.rating;
+    if (sort === 'ratio') return parseFloat(b.ratio) - parseFloat(a.ratio);
+    return b.ts - a.ts;
+  });
+
+  const el = document.getElementById('historyList');
+  if (!sorted.length) { el.innerHTML = '<p class="text-stone-500 text-center py-4">記録なし</p>'; return; }
+  el.innerHTML = sorted.map(s => {
+    const ratioNum = parseFloat(s.ratio);
+    const ideal = ratioNum >= 1.5 && ratioNum <= 2.5;
+    return `<div class="bg-stone-800 rounded-lg p-3 border ${ideal ? 'border-green-800' : 'border-stone-700'}">
+      <div class="flex justify-between items-start">
+        <div>
+          <span class="font-medium text-white">${escapeHtml(s.beanName)}</span>
+          <span class="text-amber-400 ml-2">${'★'.repeat(s.rating)}</span>
+        </div>
+        <span class="text-stone-500 text-xs">${s.date}</span>
+      </div>
+      <div class="text-stone-300 text-xs mt-1">
+        投入 ${s.dose}g → 抽出 ${s.yield}g (比率 1:${s.ratio}) | ${s.time}秒 | ${s.temp}°C | グラインド ${s.grind}
+        ${!ideal ? '<span class="text-yellow-500 ml-1">⚠️ ' + (ratioNum < 1.5 ? '過少抽出' : '過多抽出') + '</span>' : '<span class="text-green-400 ml-1">✅</span>'}
+      </div>
+      ${s.notes ? `<div class="text-stone-500 italic text-xs mt-1">${escapeHtml(s.notes)}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function drawChart() {
+  const shots = JSON.parse(localStorage.getItem('espressoLog') || '[]');
+  const canvas = document.getElementById('chartCanvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.parentElement.offsetWidth - 48;
+  const W = canvas.width, H = 200;
+  ctx.clearRect(0, 0, W, H);
+
+  if (shots.length < 2) {
+    ctx.fillStyle = '#78716c'; ctx.font = '14px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('2件以上のショットを記録するとグラフが表示されます', W/2, H/2);
+    return;
+  }
+
+  const recent = [...shots].sort((a,b) => a.ts - b.ts).slice(-20);
+  const times = recent.map(s => s.time);
+  const maxT = Math.max(...times, 45), minT = Math.min(...times, 20);
+  const pad = { l: 40, r: 20, t: 20, b: 30 };
+
+  // Grid
+  ctx.strokeStyle = '#292524'; ctx.lineWidth = 1;
+  [20, 25, 28, 30, 35, 40].forEach(t => {
+    const y = pad.t + (1 - (t - minT) / (maxT - minT || 1)) * (H - pad.t - pad.b);
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+    ctx.fillStyle = '#78716c'; ctx.font = '10px sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText(t + 's', pad.l - 4, y + 4);
+  });
+
+  // Line
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2; ctx.beginPath();
+  recent.forEach((s, i) => {
+    const x = pad.l + (i / (recent.length - 1)) * (W - pad.l - pad.r);
+    const y = pad.t + (1 - (s.time - minT) / (maxT - minT || 1)) * (H - pad.t - pad.b);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Dots
+  recent.forEach((s, i) => {
+    const x = pad.l + (i / (recent.length - 1)) * (W - pad.l - pad.r);
+    const y = pad.t + (1 - (s.time - minT) / (maxT - minT || 1)) * (H - pad.t - pad.b);
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI*2);
+    ctx.fillStyle = s.time >= 25 && s.time <= 35 ? '#86efac' : '#fca5a5'; ctx.fill();
+  });
+
+  // Ideal zone annotation
+  const idealTop = pad.t + (1 - (35 - minT) / (maxT - minT || 1)) * (H - pad.t - pad.b);
+  const idealBot = pad.t + (1 - (25 - minT) / (maxT - minT || 1)) * (H - pad.t - pad.b);
+  ctx.fillStyle = 'rgba(34,197,94,0.08)';
+  ctx.fillRect(pad.l, idealTop, W - pad.l - pad.r, idealBot - idealTop);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function switchTab(tab) {
+  ['log','history','chart'].forEach(t => {
+    document.getElementById('pane-'+t).classList.toggle('hidden', t !== tab);
+    const btn = document.getElementById('tab-'+t);
+    btn.className = t === tab
+      ? 'px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold text-sm'
+      : 'px-4 py-2 rounded-lg bg-stone-800 text-stone-300 font-semibold text-sm hover:bg-stone-700 transition';
+  });
+  if (tab === 'history') renderHistory();
+  if (tab === 'chart') setTimeout(drawChart, 50);
+}
+
+renderBestShot();
+</script>
+</body>
+</html>
